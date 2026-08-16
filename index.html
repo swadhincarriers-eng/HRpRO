@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Resume → Sheet Autofill</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #161a21;
+    --border: #262c36;
+    --text: #e6e9ef;
+    --muted: #8b93a3;
+    --accent: #5b8cff;
+    --accent-hover: #4574e6;
+    --ok: #35c98d;
+    --warn: #e0a63e;
+    --err: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 32px 16px 80px;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 28px; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  .panel h2 { font-size: 15px; margin: 0 0 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .dropzone {
+    border: 1.5px dashed var(--border);
+    border-radius: 10px;
+    padding: 28px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s;
+  }
+  .dropzone:hover, .dropzone.drag { border-color: var(--accent); }
+  .dropzone input { display: none; }
+  .dropzone .fname { color: var(--accent); font-weight: 600; margin-top: 6px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  input[type=text], select {
+    width: 100%;
+    background: #0d0f14;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 10px;
+    color: var(--text);
+    font-size: 14px;
+  }
+  input[type=text]:focus, select:focus { outline: none; border-color: var(--accent); }
+  .field { margin-bottom: 12px; }
+  .actions { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+  button {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    padding: 11px 18px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover { background: var(--accent-hover); }
+  button:disabled { background: #333a46; color: #777; cursor: not-allowed; }
+  button.secondary { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  button.secondary:hover { border-color: var(--accent); background: transparent; }
+  .status { font-size: 13px; margin-top: 12px; min-height: 18px; }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--err); }
+  .status.warn { color: var(--warn); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .config-row { display: flex; gap: 10px; align-items: end; }
+  .config-row .field { flex: 1; margin-bottom: 0; }
+  details { margin-top: 6px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  code { background: #0d0f14; padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Resume → Sheet Autofill</h1>
+  <div class="sub">Upload a resume, review the extracted fields, then push a row straight into your tracker sheet.</div>
+
+  <div class="panel">
+    <h2>1. Setup (one-time)</h2>
+    <div class="config-row">
+      <div class="field">
+        <label>Google OAuth Client ID</label>
+        <input type="text" id="clientId" placeholder="xxxxx.apps.googleusercontent.com" />
+      </div>
+      <div class="field">
+        <label>Google Sheet ID</label>
+        <input type="text" id="sheetId" placeholder="1SBRFyyoTG6c06Xo3EBHAW6eQ1gfbg3t4pig5v9qknZA" value="1SBRFyyoTG6c06Xo3EBHAW6eQ1gfbg3t4pig5v9qknZA" />
+      </div>
+    </div>
+    <div class="field" style="margin-top:12px">
+      <label>Sheet tab / range (e.g. Sheet1!A1)</label>
+      <input type="text" id="sheetRange" value="Sheet1!A1" />
+    </div>
+    <details>
+      <summary>How do I get a Client ID?</summary>
+      <div class="hint" style="margin-top:8px; line-height:1.6">
+        1. Go to <code>console.cloud.google.com</code> → create/select a project.<br/>
+        2. APIs &amp; Services → Library → enable <b>Google Sheets API</b>.<br/>
+        3. APIs &amp; Services → OAuth consent screen → External → add yourself as a test user.<br/>
+        4. APIs &amp; Services → Credentials → Create Credentials → OAuth client ID → type <b>Web application</b>.<br/>
+        5. Under "Authorized JavaScript origins" add the exact URL this page is hosted on (e.g. your GitHub Pages URL, or <code>http://localhost:8000</code> for local testing).<br/>
+        6. Copy the Client ID into the box above. It's remembered in this browser for next time.
+      </div>
+    </details>
+  </div>
+
+  <div class="panel">
+    <h2>2. Upload resume</h2>
+    <div class="dropzone" id="dropzone">
+      <div>Drop a PDF or DOCX here, or click to choose</div>
+      <div class="fname" id="fname"></div>
+      <input type="file" id="fileInput" accept=".pdf,.docx" />
+    </div>
+    <div class="status" id="parseStatus"></div>
+  </div>
+
+  <div class="panel" id="fieldsPanel" style="display:none">
+    <h2>3. Review &amp; edit before sending</h2>
+    <div class="grid">
+      <div class="field"><label>Date</label><input type="text" id="f_date"></div>
+      <div class="field"><label>Source</label><input type="text" id="f_source" placeholder="e.g. Naukri, Referral"></div>
+      <div class="field"><label>Work Mode</label><input type="text" id="f_workmode" placeholder="Onsite / Remote / Hybrid"></div>
+      <div class="field"><label>Name</label><input type="text" id="f_name"></div>
+      <div class="field"><label>Phone</label><input type="text" id="f_phone"></div>
+      <div class="field"><label>Email</label><input type="text" id="f_email"></div>
+      <div class="field"><label>Department</label><input type="text" id="f_dept"></div>
+      <div class="field"><label>Sub Dept</label><input type="text" id="f_subdept"></div>
+      <div class="field"><label>Role</label><input type="text" id="f_role"></div>
+      <div class="field"><label>Company</label><input type="text" id="f_company"></div>
+      <div class="field"><label>Total Exp</label><input type="text" id="f_totalexp"></div>
+      <div class="field"><label>Current CTC</label><input type="text" id="f_ctc"></div>
+      <div class="field"><label>Expected CTC</label><input type="text" id="f_ectc"></div>
+      <div class="field"><label>Notice period</label><input type="text" id="f_notice"></div>
+      <div class="field"><label>Reason</label><input type="text" id="f_reason"></div>
+      <div class="field"><label>Location</label><input type="text" id="f_location"></div>
+    </div>
+
+    <div class="actions">
+      <button id="addRowBtn">Add row to Google Sheet</button>
+      <button class="secondary" id="resetBtn">Clear</button>
+    </div>
+    <div class="status" id="sheetStatus"></div>
+  </div>
+</div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+const $ = (id) => document.getElementById(id);
+
+// ---------- persist client id / sheet config in localStorage ----------
+["clientId", "sheetId", "sheetRange"].forEach((id) => {
+  const el = $(id);
+  const saved = localStorage.getItem("r2s_" + id);
+  if (saved) el.value = saved;
+  el.addEventListener("change", () => localStorage.setItem("r2s_" + id, el.value.trim()));
+});
+
+// ---------- file handling ----------
+const dropzone = $("dropzone");
+const fileInput = $("fileInput");
+dropzone.addEventListener("click", () => fileInput.click());
+dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("drag"); });
+dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag"));
+dropzone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropzone.classList.remove("drag");
+  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener("change", () => {
+  if (fileInput.files.length) handleFile(fileInput.files[0]);
+});
+
+async function handleFile(file) {
+  $("fname").textContent = file.name;
+  const statusEl = $("parseStatus");
+  statusEl.className = "status";
+  statusEl.textContent = "Reading resume…";
+  try {
+    let text = "";
+    if (file.name.toLowerCase().endsWith(".pdf")) {
+      text = await extractPdfText(file);
+    } else if (file.name.toLowerCase().endsWith(".docx")) {
+      text = await extractDocxText(file);
+    } else {
+      throw new Error("Please upload a .pdf or .docx file");
+    }
+    if (!text.trim()) throw new Error("Couldn't read any text from that file (it may be a scanned image).");
+    const fields = extractFields(text);
+    populateForm(fields);
+    statusEl.className = "status ok";
+    statusEl.textContent = "Parsed. Review the fields below — this is best-effort, please check before sending.";
+    $("fieldsPanel").style.display = "block";
+  } catch (err) {
+    statusEl.className = "status err";
+    statusEl.textContent = "Error: " + err.message;
+    console.error(err);
+  }
+}
+
+async function extractPdfText(file) {
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  let text = "";
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    text += content.items.map((it) => it.str).join(" ") + "\n";
+  }
+  return text;
+}
+
+async function extractDocxText(file) {
+  const buf = await file.arrayBuffer();
+  const result = await mammoth.extractRawText({ arrayBuffer: buf });
+  return result.value;
+}
+
+// ---------- heuristic field extraction ----------
+function extractFields(text) {
+  const clean = text.replace(/\r/g, "");
+  const lines = clean.split("\n").map((l) => l.trim()).filter(Boolean);
+
+  const email = (clean.match(/[\w.+-]+@[\w-]+\.[\w.-]+/) || [""])[0];
+  const phone = (clean.match(/(?:\+91[-\s]?)?[6-9]\d{9}/) || clean.match(/\+?\d[\d\s-]{8,13}\d/) || [""])[0];
+
+  // Name: prefer the first line that isn't the email/phone/a section header and looks name-like
+  let name = "";
+  for (const l of lines.slice(0, 6)) {
+    if (l.includes("@") || /\d{6,}/.test(l)) continue;
+    if (/^(resume|curriculum vitae|cv)$/i.test(l)) continue;
+    if (l.split(" ").length <= 5 && /^[A-Za-z.\s]+$/.test(l)) { name = l; break; }
+  }
+
+  const expMatch = clean.match(/(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\s*(?:of)?\s*(?:experience|exp)/i);
+  const totalExp = expMatch ? expMatch[1] + " years" : "";
+
+  const ctcMatch = clean.match(/current\s*ctc\s*[:\-]?\s*(?:rs\.?|inr|₹)?\s*([\d.,]+\s*(?:lpa|lakhs?|l)?)/i);
+  const currentCtc = ctcMatch ? ctcMatch[1].trim() : "";
+
+  const ectcMatch = clean.match(/expected\s*ctc\s*[:\-]?\s*(?:rs\.?|inr|₹)?\s*([\d.,]+\s*(?:lpa|lakhs?|l)?)/i);
+  const expectedCtc = ectcMatch ? ectcMatch[1].trim() : "";
+
+  const noticeMatch = clean.match(/notice\s*period\s*[:\-]?\s*(immediate|\d+\s*(?:days?|months?))/i);
+  const notice = noticeMatch ? noticeMatch[1].trim() : "";
+
+  const locMatch = clean.match(/(?:location|based in|city)\s*[:\-]\s*([A-Za-z,\s]{2,30})/i);
+  const location = locMatch ? locMatch[1].split(/[\n,]/)[0].trim() : "";
+
+  // Company / role are hard to get reliably from plain text without layout info — best-effort only
+  const roleMatch = clean.match(/(?:current role|designation|title)\s*[:\-]\s*([A-Za-z\s]{2,40})/i);
+  const role = roleMatch ? roleMatch[1].split("\n")[0].trim() : "";
+
+  const companyMatch = clean.match(/(?:current company|organisation|organization|employer)\s*[:\-]\s*([A-Za-z0-9\s&.,]{2,40})/i);
+  const company = companyMatch ? companyMatch[1].split("\n")[0].trim() : "";
+
+  return {
+    date: new Date().toLocaleDateString("en-GB"),
+    source: "",
+    workmode: "",
+    name, phone, email,
+    dept: "", subdept: "",
+    role, company,
+    totalexp: totalExp,
+    ctc: currentCtc,
+    ectc: expectedCtc,
+    notice,
+    reason: "",
+    location,
+  };
+}
+
+function populateForm(f) {
+  $("f_date").value = f.date;
+  $("f_source").value = f.source;
+  $("f_workmode").value = f.workmode;
+  $("f_name").value = f.name;
+  $("f_phone").value = f.phone;
+  $("f_email").value = f.email;
+  $("f_dept").value = f.dept;
+  $("f_subdept").value = f.subdept;
+  $("f_role").value = f.role;
+  $("f_company").value = f.company;
+  $("f_totalexp").value = f.totalexp;
+  $("f_ctc").value = f.ctc;
+  $("f_ectc").value = f.ectc;
+  $("f_notice").value = f.notice;
+  $("f_reason").value = f.reason;
+  $("f_location").value = f.location;
+}
+
+$("resetBtn").addEventListener("click", () => {
+  ["date","source","workmode","name","phone","email","dept","subdept","role","company","totalexp","ctc","ectc","notice","reason","location"]
+    .forEach((k) => { $("f_" + k).value = ""; });
+  $("sheetStatus").textContent = "";
+});
+
+// ---------- Google auth + Sheets append ----------
+let tokenClient = null;
+let accessToken = null;
+
+function ensureTokenClient() {
+  const clientId = $("clientId").value.trim();
+  if (!clientId) throw new Error("Enter your Google OAuth Client ID above first.");
+  if (!tokenClient || tokenClient.__clientId !== clientId) {
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: clientId,
+      scope: "https://www.googleapis.com/auth/spreadsheets",
+      callback: () => {}, // set per-call below
+    });
+    tokenClient.__clientId = clientId;
+  }
+  return tokenClient;
+}
+
+function getAccessToken() {
+  return new Promise((resolve, reject) => {
+    try {
+      const client = ensureTokenClient();
+      client.callback = (resp) => {
+        if (resp.error) return reject(new Error(resp.error));
+        accessToken = resp.access_token;
+        resolve(accessToken);
+      };
+      client.requestAccessToken({ prompt: accessToken ? "" : "consent" });
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+$("addRowBtn").addEventListener("click", async () => {
+  const statusEl = $("sheetStatus");
+  const sheetId = $("sheetId").value.trim();
+  const range = $("sheetRange").value.trim() || "Sheet1!A1";
+  if (!sheetId) { statusEl.className = "status err"; statusEl.textContent = "Enter the Google Sheet ID above."; return; }
+
+  $("addRowBtn").disabled = true;
+  statusEl.className = "status warn";
+  statusEl.textContent = "Authorizing with Google…";
+
+  try {
+    await getAccessToken();
+    statusEl.textContent = "Adding row…";
+
+    const row = [
+      $("f_date").value, $("f_source").value, $("f_workmode").value, $("f_name").value,
+      $("f_phone").value, $("f_email").value, $("f_dept").value, $("f_subdept").value,
+      $("f_role").value, $("f_company").value, $("f_totalexp").value, $("f_ctc").value,
+      $("f_ectc").value, $("f_notice").value, $("f_reason").value, $("f_location").value,
+    ];
+
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + accessToken,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ values: [row] }),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error((errBody.error && errBody.error.message) || `HTTP ${res.status}`);
+    }
+
+    statusEl.className = "status ok";
+    statusEl.textContent = "Row added to the sheet ✓";
+  } catch (err) {
+    statusEl.className = "status err";
+    statusEl.textContent = "Failed: " + err.message;
+    console.error(err);
+  } finally {
+    $("addRowBtn").disabled = false;
+  }
+});
+</script>
+</body>
+</html>
